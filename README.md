@@ -1,4 +1,4 @@
-```markdown
+چ
 # PTA-ZK
 
 A **zk‑SNARK circuit in Noir** that proves knowledge of a valid Polynomial Tangle Algebra (PTA) embedding without revealing the number of tori, the word itself, or the spatial coordinates. The only public information is \(N = p_s \cdot p_d\) (the product of two primes derived from the graph invariants).
@@ -7,15 +7,15 @@ A **zk‑SNARK circuit in Noir** that proves knowledge of a valid Polynomial Tan
 
 1. Install Noir ≥ 0.19 – [noir-lang.org](https://noir-lang.org)
 2. Clone and test:
-   ```bash
+
    git clone git@github.com:HesamAhadi/PTA-ZK.git
    cd PTA-ZK
    nargo test
-   ```
+
 3. Compile the full circuit (up to 100 tori):
-   ```bash
+
    nargo compile
-   ```
+
 
 ## Estimated performance
 
@@ -26,7 +26,5 @@ A **zk‑SNARK circuit in Noir** that proves knowledge of a valid Polynomial Tan
 | Proof size        | ~512 bytes   |
 | Verification time | < 10 ms      |
 
-## License
 
-MIT – see `LICENSE`.
-```
+
