@@ -1,5 +1,7 @@
 target/
 Prover.toml
 Verifier.toml
+node_modules/
+prover/node_modules/
 *.gz
 *.proof

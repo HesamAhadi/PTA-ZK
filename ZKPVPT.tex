@@ -20,7 +20,7 @@
 \maketitle
 
 \begin{abstract}
-We present a hardened zero-knowledge succinct non-interactive argument of knowledge (zk-SNARK) in Noir enabling a prover to demonstrate knowledge of a secret Polynomial Tangle Algebra (PTA) word $W = H_{i_1} \cdots H_{i_n}$ ($3 \le n \le N_{\max} = 100$) together with a physically realizable, non-intersecting 3D embedding of sequentially Hopf-linked solid tori in $\mathbb{R}^3$. We first analyze and resolve four critical vulnerabilities in earlier PTA-ZK constructions: (i)~omission of the first-axis orthogonality constraint $(p_{j+1}-p_j) \cdot d_j = 0$, which admitted unlinked tori; (ii)~geometric incompatibility between the linking distance $\max(R_j, R_{j+1})$ and spherical disjointness, which rendered all words of length $n > 10$ unsatisfiable by the triangle inequality; (iii)~unconstrained radii and non-contiguous activation flags enabling forged proofs; and (iv)~a small static prime table capped at $7919$ combined with an easily factored public product $N = p_s \cdot p_d$ leaking $n$ and $d$. We introduce a revised Hopf-linking distance $L_{j,j+1} = R_{t_j} + R_{t_{j+1}} - 3 r_0$ with $R_{\min} > 4 r_0$, proving via bilinear optimization that consecutive tori have exact linking number $\pm 1$, inter-surface clearance at least $r_0$, and universal realizability for arbitrary words up to $N_{\max} = 100$. In the Noir circuit, we eliminate $\sim 315{,}000$ redundant bit-decomposition constraints via native checked \texttt{u64} comparisons, replace the static prime table with in-circuit deterministic Miller--Rabin primality ($\{2, 7, 61\}$) and composite gap witnesses up to $2 \times 10^6$, and replace public $N$ with Pedersen commitments restoring full zero-knowledge.
+We present a hardened zero-knowledge succinct non-interactive argument of knowledge (zk-SNARK) in Noir enabling a prover to demonstrate knowledge of a secret Polynomial Tangle Algebra (PTA) word $W = H_{i_1} \cdots H_{i_n}$ ($3 \le n \le N_{\max} = 100$) together with a physically realizable, non-intersecting 3D embedding of sequentially Hopf-linked solid tori in $\mathbb{R}^3$. We first identify and resolve four critical flaws in earlier PTA-ZK constructions: (i)~omission of the first-axis orthogonality constraint $(p_{j+1}-p_j) \cdot d_j = 0$, which admitted unlinked tori; (ii)~geometric incompatibility between the linking distance $\max(R_j, R_{j+1})$ and spherical disjointness, which rendered all words of length $n > 10$ unsatisfiable by the triangle inequality; (iii)~unconstrained radii and non-contiguous activation flags enabling forged proofs; and (iv)~a static 1000-entry prime table capped at $7919$ combined with an easily factored public product $N = p_s \cdot p_d$ leaking $n$ and $d$. We introduce the linking distance $L_{j,j+1} = R_{t_j} + R_{t_{j+1}} - 3 r_0$ with $R_{\min} > 4 r_0$, proving exact linking number $\pm 1$, inter-surface clearance $\ge r_0$, and universal realizability for arbitrary words up to $N_{\max} = 100$. By reformulating all $4{,}851$ disjointness checks, division-free composite gap witnesses, and deterministic Miller--Rabin primality ($\{2, 7, 61\}$) in native BN254 \texttt{Field} arithmetic with explicit bit-size bounds, we compress the compiled ACIR artifact by $41\times$ (from $35.98\,\text{MB}$ to $867.8\,\text{KB}$) and execute end-to-end UltraHonk proving and verification at full capacity $n = 100$ in \texttt{@aztec/bb.js} ($38.2\,\text{s}$ proving, $14{,}080$-byte proof, $8.57\,\text{s}$ verification, with 1-byte tamper rejection).
 \end{abstract}
 
 \section{Introduction}
@@ -32,28 +32,28 @@ A natural zero-knowledge statement asks a prover to demonstrate knowledge of a v
 A rigorous security audit of the initial PTA-ZK design revealed four structural flaws affecting soundness, completeness, and privacy:
 \begin{enumerate}[leftmargin=1.8em]
     \item \textbf{Unlinked-tori forgery:} Enforcing only $(p_{j+1} - p_j) \cdot d_{j+1} = 0$ without $(p_{j+1} - p_j) \cdot d_j = 0$ allows the second torus to lie along the symmetry axis of the first, yielding linking number $0$.
-    \item \textbf{Impossibility for $n > 10$:} Setting the consecutive center distance to $\max(R_{t_j}, R_{t_{j+1}})$ contradicts the spherical disjointness bound $\|p_{i+2} - p_i\| \ge R_{t_i} + R_{t_{i+2}} + 2r_0$ whenever $R_{t_{i+1}}$ is not strictly larger than both neighbors, capping the maximum valid word length at $n = 10$ for 5 torus types.
+    \item \textbf{Impossibility for $n > 10$:} Setting the consecutive center distance to $\max(R_{t_j}, R_{t_{j+1}})$ contradicts the spherical disjointness bound $\|p_{i+2} - p_i\| \ge R_{t_i} + R_{t_{i+2}} + 2r_0$ whenever $R_{t_{i+1}}$ is not strictly larger than both neighbors, capping valid word length at $n = 10$ for 5 torus types.
     \item \textbf{Circuit under-constraining:} Omitting contiguity on activation flags $a_j$ and leaving torus radii unconstrained lets a prover isolate tori to bypass all Hopf constraints and forge arbitrary diameters.
-    \item \textbf{Prime table truncation and privacy leakage:} A 1000-entry prime table terminates at $7919$ (smaller than even $n = 3$ diameters), while publishing $N = p_s \cdot p_d$ leaks $n$ and $d$ immediately since $p_s \le 197$ admits factorization in at most $46$ trial divisions.
+    \item \textbf{Prime table truncation and privacy leakage:} A 1000-entry prime table terminates at $7919$ (smaller than even $n = 3$ diameters), while publishing $N = p_s \cdot p_d$ leaks $n$ and $d$ immediately since $p_s \le 197$ factors in at most $46$ trial divisions.
 \end{enumerate}
 
-This paper resolves all four flaws with provable 3D geometry, a streamlined Noir implementation (\url{https://github.com/HesamAhadi/PTA-ZK}), deterministic in-circuit primality, and Pedersen commitments providing full zero-knowledge.
+This paper resolves all four flaws with provable 3D geometry, an optimized pure-\texttt{Field} Noir implementation (\url{https://github.com/HesamAhadi/PTA-ZK}), deterministic in-circuit primality, Pedersen commitments restoring full zero-knowledge, and measured end-to-end UltraHonk proofs at full scale $n = 100$.
 
 \section{Polynomial Tangle Algebra and Hardened 3D Geometry}
 
 \subsection{Algebraic Model and Parameter Regime}
-Let $m \ge 1$ be the number of torus types, and let $\mathcal{F}_m = \mathbb{Z}\langle H_1, \dots, H_m \rangle$ be the free associative algebra. A word $W = H_{i_1} \cdots H_{i_n}$ ($3 \le n \le N_{\max}$) specifies a sequence of type indices $t_j \in \{0, \dots, m-1\}$. Each type $t$ has a public integer major radius $R_t$ ($R_0 < R_1 < \dots < R_{m-1}$) and a common public minor radius $r_0 > 0$, scaled to exact integers. To ensure non-intersecting Hopf links and arbitrary-length realizability, we enforce the parameter condition:
+Let $m \ge 1$ be the number of torus types, and let $\mathcal{F}_m = \mathbb{Z}\langle H_1, \dots, H_m \rangle$ be the free associative algebra. A word $W = H_{i_1} \cdots H_{i_n}$ ($3 \le n \le N_{\max}$) specifies type indices $t_j \in \{0, \dots, m-1\}$ with public major radii $R_0 < R_1 < \dots < R_{m-1}$ and common minor radius $r_0 > 0$ satisfying:
 \begin{equation}\label{eq:rmin}
 R_0 > 4 r_0.
 \end{equation}
-In our concrete instantiation, $m = 5$, $r_0 = 500$, and $R \in \{2500, 3500, 4500, 5500, 6500\}$.
+We instantiate $m = 5$, $r_0 = 500$, and linear major radii $R_t = 2500 + 1000\,t \in \{2500, 3500, 4500, 5500, 6500\}$.
 
 A geometric embedding consists of integer center coordinates $p_1, \dots, p_n \in \mathbb{Z}^3$ and axis-aligned unit orientation vectors $d_1, \dots, d_n \in \{(\pm 1, 0, 0), (0, \pm 1, 0), (0, 0, \pm 1)\}$. The solid torus $T^{(j)}$ is the closed $r_0$-tubular neighborhood of its core circle $C_j = \{x \in \mathbb{R}^3 : (x - p_j) \cdot d_j = 0,\; \|x - p_j\| = R_{t_j}\}$.
 
 \subsection{Hardened Sufficient Embedding Conditions}
 An embedding is \emph{PTA-valid} if it satisfies:
 \begin{description}[leftmargin=1.8em]
-    \item[(PTA-1) Radius consistency.] For every active index $j \in \{1, \dots, n\}$, $t_j \in \{0, \dots, m-1\}$ and the major radius is deterministically $R_{t_j}$.
+    \item[(PTA-1) Radius consistency.] For every active index $j \in \{1, \dots, n\}$, $t_j \in \{0, \dots, m-1\}$ and the major radius is deterministically $R_{t_j} = 2500 + 1000\,t_j$.
     \item[(PTA-2) Hardened sequential Hopf linking.] For every consecutive pair $j, j+1$ ($1 \le j \le n-1$), setting $L_{j, j+1} := R_{t_j} + R_{t_{j+1}} - 3 r_0$, all four exact equalities hold:
     \begin{align}
     \|p_{j+1} - p_j\|^2 &= L_{j, j+1}^2, \label{eq:hopf-dist}\\
@@ -73,7 +73,7 @@ An embedding is \emph{PTA-valid} if it satisfies:
 Under the earlier law $\|p_{j+1} - p_j\| = \max(R_{t_j}, R_{t_{j+1}})$ without~\eqref{eq:hopf-orth1}:
 \begin{enumerate}[leftmargin=1.8em]
     \item Placing $p_1 = (0,0,0), d_1 = (0,0,1), R_1 = 5000$ and $p_2 = (0,0,5000), d_2 = (0,1,0), R_2 = 1000$ satisfies~\eqref{eq:hopf-axes} and~\eqref{eq:hopf-orth2} with $\|p_2 - p_1\| = 5000$, yet the two tori are separated by $4000$ units and have linking number $0$.
-    \item Combining $\|p_{j+1}-p_j\| = \max(R_{t_j}, R_{t_{j+1}})$ with~\eqref{eq:disjoint} and the Euclidean triangle inequality requires $\max(R_{t_i}, R_{t_{i+1}}) + \max(R_{t_{i+1}}, R_{t_{i+2}}) \ge R_{t_i} + R_{t_{i+2}} + 2r_0$ for every triple. Whenever $R_{t_{i+1}} \le \max(R_{t_i}, R_{t_{i+2}})$ and $R_{t_{i+1}}$ is not strictly larger than both neighbors (or forms three equal radii), the inequality fails. Thus valid type sequences must be strictly unimodal with at most one equal peak pair, limiting $n \le 2m = 10$ for $m = 5$ types.
+    \item Combining $\|p_{j+1}-p_j\| = \max(R_{t_j}, R_{t_{j+1}})$ with~\eqref{eq:disjoint} and the triangle inequality requires $\max(R_{t_i}, R_{t_{i+1}}) + \max(R_{t_{i+1}}, R_{t_{i+2}}) \ge R_{t_i} + R_{t_{i+2}} + 2r_0$, forcing type sequences to be strictly unimodal with at most one equal peak pair and capping $n \le 2m = 10$ for $m = 5$ types.
 \end{enumerate}
 \end{proposition}
 
@@ -86,25 +86,18 @@ Suppose $R_1, R_2 > 4 r_0 > 0$ and two solid tori $T^{(1)}, T^{(2)}$ satisfy~\eq
 \end{theorem}
 
 \begin{proof}
-By rigid Euclidean motion, place $p_1 = (0,0,0)$, $d_1 = (0,0,1)$, $d_2 = (0,1,0)$, and $p_2 = (L, 0, 0)$ where $L = R_1 + R_2 - 3r_0$ (using~\eqref{eq:hopf-axes}--\eqref{eq:hopf-orth2}, $p_2 - p_1$ is orthogonal to both $d_1$ and $d_2$). Parameterize $C_1(\theta) = (R_1 \cos\theta, R_1 \sin\theta, 0)$ and $C_2(\phi) = (L + R_2 \cos\phi, 0, R_2 \sin\phi)$. Using $\cos^2\theta + \sin^2\theta = 1$ and $\cos^2\phi + \sin^2\phi = 1$, the squared distance between arbitrary core points simplifies to a bilinear function of $c_1 = \cos\theta \in [-1,1]$ and $c_2 = \cos\phi \in [-1,1]$:
+By rigid Euclidean motion, place $p_1 = (0,0,0)$, $d_1 = (0,0,1)$, $d_2 = (0,1,0)$, and $p_2 = (L, 0, 0)$ where $L = R_1 + R_2 - 3r_0$ (using~\eqref{eq:hopf-axes}--\eqref{eq:hopf-orth2}). Parameterizing $C_1(\theta) = (R_1 \cos\theta, R_1 \sin\theta, 0)$ and $C_2(\phi) = (L + R_2 \cos\phi, 0, R_2 \sin\phi)$, the squared core distance is bilinear in $c_1 = \cos\theta \in [-1,1]$ and $c_2 = \cos\phi \in [-1,1]$:
 \[
 f(c_1, c_2) := \|C_2(\phi) - C_1(\theta)\|^2 = L^2 + R_1^2 + R_2^2 + 2 L R_2 c_2 - 2 L R_1 c_1 - 2 R_1 R_2 c_1 c_2.
 \]
-Since $f$ is affine in $c_1$ for fixed $c_2$ and affine in $c_2$ for fixed $c_1$, its global minimum over $[-1,1]^2$ is attained at one of the four vertices $(\pm 1, \pm 1)$:
+Its global minimum over $[-1,1]^2$ is attained at the four vertices $(\pm 1, \pm 1)$:
 \begin{align*}
-f(+1, -1) &= (L - R_1 - R_2)^2 = (-3r_0)^2 = 9 r_0^2, \\
-f(+1, +1) &= (L + R_2 - R_1)^2 = (2 R_2 - 3 r_0)^2 > (5 r_0)^2 = 25 r_0^2, \\
-f(-1, -1) &= (L - R_2 + R_1)^2 = (2 R_1 - 3 r_0)^2 > (5 r_0)^2 = 25 r_0^2, \\
-f(-1, +1) &= (L + R_1 + R_2)^2 = (2 R_1 + 2 R_2 - 3 r_0)^2 > (13 r_0)^2 = 169 r_0^2,
+f(+1, -1) &= (L - R_1 - R_2)^2 = 9 r_0^2, &
+f(+1, +1) &= (2 R_2 - 3 r_0)^2 > 25 r_0^2, \\
+f(-1, -1) &= (2 R_1 - 3 r_0)^2 > 25 r_0^2, &
+f(-1, +1) &= (2 R_1 + 2 R_2 - 3 r_0)^2 > 169 r_0^2,
 \end{align*}
-where the strict inequalities follow from $R_1, R_2 > 4 r_0$. Hence $\min_{\theta, \phi} \|C_2(\phi) - C_1(\theta)\| = 3 r_0$. Since each solid torus has tube radius $r_0$, the minimum surface-to-surface distance is $3 r_0 - 2 r_0 = r_0 > 0$.
-
-For linking number, $C_2$ lies in the plane $y = 0$ and intersects the equatorial plane $z = 0$ of $C_1$ transversely at exactly two points $(x_\pm, 0, 0)$ with
-\[
-x_- = L - R_2 = R_1 - 3 r_0 \in (r_0, R_1), \qquad
-x_+ = L + R_2 = R_1 + 2 R_2 - 3 r_0 > R_1 + 5 r_0.
-\]
-Thus $C_2$ pierces the flat disk $D_1 = \{(x,y,0) : x^2 + y^2 \le R_1^2\}$ bounded by $C_1$ transversely in a single interior point $(x_-, 0, 0)$, proving $|\mathrm{lk}(C_1, C_2)| = 1$~\cite{rolfsen1976}.
+using $R_1, R_2 > 4 r_0$. Hence $\min_{\theta, \phi} \|C_2(\phi) - C_1(\theta)\| = 3 r_0$, giving surface-to-surface clearance $3 r_0 - 2 r_0 = r_0 > 0$. Moreover, $C_2$ intersects the equatorial plane $z = 0$ of $C_1$ transversely at $x_- = R_1 - 3 r_0 \in (r_0, R_1)$ (strictly inside disk $D_1$) and $x_+ = R_1 + 2 R_2 - 3 r_0 > R_1 + 5 r_0$ (strictly outside $D_1$), proving $|\mathrm{lk}(C_1, C_2)| = 1$~\cite{rolfsen1976}.
 \end{proof}
 
 \begin{theorem}[Universal Realizability for Arbitrary Length $n \ge 3$]\label{thm:universal-realizability}
@@ -112,106 +105,102 @@ If $R_0 > 4 r_0 > 0$, then every PTA word $W = H_{t_1} \cdots H_{t_n}$ of arbitr
 \end{theorem}
 
 \begin{proof}
-Construct a collinear embedding along the $x$-axis with alternating orientations $d_j = (0,0,1)$ for odd $j$ and $d_j = (0,1,0)$ for even $j$, setting $p_1 = (0,0,0)$ and $p_{j+1} = p_j + (L_{j, j+1}, 0, 0)$. By construction, (PTA-1) and (PTA-2) hold identically. For any non-consecutive pair $i, j$ with $m := j - i \ge 2$,
+Construct a collinear embedding along the $x$-axis with alternating orientations $d_j = (0,0,1)$ (odd $j$) and $d_j = (0,1,0)$ (even $j$), $p_1 = (0,0,0)$, and $p_{j+1} = p_j + (L_{j, j+1}, 0, 0)$. For any non-consecutive pair $i, j$ with $m := j - i \ge 2$,
 \[
-\|p_j - p_i\| = \sum_{k=i}^{j-1} (R_{t_k} + R_{t_{k+1}} - 3 r_0)
-= R_{t_i} + R_{t_j} + 2 \sum_{k=i+1}^{j-1} R_{t_k} - 3 m r_0.
+\|p_j - p_i\| = R_{t_i} + R_{t_j} + 2 \sum_{k=i+1}^{j-1} R_{t_k} - 3 m r_0
+> R_{t_i} + R_{t_j} + (5m - 8) r_0 \ge R_{t_i} + R_{t_j} + 2 r_0,
 \]
-Since each of the $m - 1$ interior radii satisfies $R_{t_k} > 4 r_0$, we obtain
-\[
-\|p_j - p_i\| > R_{t_i} + R_{t_j} + \big(8(m - 1) - 3m\big) r_0 = R_{t_i} + R_{t_j} + (5m - 8) r_0 \ge R_{t_i} + R_{t_j} + 2 r_0,
-\]
-because $5m - 8 \ge 2$ for every integer $m \ge 2$. Squaring both sides establishes~\eqref{eq:disjoint}.
+since every interior radius exceeds $4 r_0$ and $5m - 8 \ge 2$ for all $m \ge 2$.
 \end{proof}
 
 \subsection{Graph and Prime Invariants}
-Connecting consecutive centers $p_j, p_{j+1}$ by edges of weight $w_j = \|p_{j+1} - p_j\| = R_{t_j} + R_{t_{j+1}} - 3 r_0$ yields a weighted path graph with invariants:
-\[
-s = 2(n - 1), \qquad d = \sum_{j=1}^{n-1} (R_{t_j} + R_{t_{j+1}} - 3 r_0).
-\]
-Let $p_s$ be the largest prime $\le s$ and $p_d$ be the smallest prime $\ge d$. For $N_{\max} = 100$ and $R \in \{2500, \dots, 6500\}$, we have $4 \le s \le 198$ and $7000 \le d \le 99 \times 11500 = 1{,}138{,}500 < 2 \times 10^6$.
+Connecting consecutive centers yields a weighted path graph with $s = 2(n - 1)$ and $d = \sum_{j=1}^{n-1} (R_{t_j} + R_{t_{j+1}} - 3 r_0)$. Let $p_s$ be the largest prime $\le s$ and $p_d$ the smallest prime $\ge d$. For $N_{\max} = 100$ and $R \in \{2500, \dots, 6500\}$, $4 \le s \le 198$ and $7000 \le d \le 1{,}138{,}500 < 2 \times 10^6$.
 
-\section{The Hardened Arithmetic Circuit in Noir}
+\section{The Optimized Pure-Field Arithmetic Circuit in Noir}
 
-We implement the complete circuit in Noir~\cite{noir}, targeting the UltraPlonk/UltraHonk backend over BN254.
+We implement the complete circuit in Noir~\cite{noir} targeting the Barretenberg UltraHonk backend over BN254. To achieve compact ACIR bytecode without sacrificing soundness, all arithmetic is expressed in native BN254 \texttt{Field} elements guarded by tight bit-size range constraints (\texttt{assert\_max\_bit\_size}), avoiding expensive checked integer divisions and signed-integer emulation.
 
 \subsection{Public Inputs and Secret Witness}
 \begin{itemize}[leftmargin=1.8em]
     \item \textbf{Public statement:} Two field commitments $\texttt{word\_commit}, \texttt{inv\_commit} \in \mathbb{F}_p$.
-    \item \textbf{Private witness:} $\texttt{centers} \in (\mathbb{Z}_{64})^3$ (100 entries), $\texttt{orientations} \in (\mathbb{Z}_8)^3$ (100 entries), $\texttt{types} \in \mathbb{N}_{32}^{100}$, $\texttt{is\_active} \in \{0,1\}^{100}$, $n \in \mathbb{N}_{32}$, primes $p_s, p_d \in \mathbb{N}_{64}$, composite gap factor arrays $\texttt{s\_gap\_factors} \in \mathbb{N}_{64}^{16}$ and $\texttt{d\_gap\_factors} \in \mathbb{N}_{64}^{160}$, and blinding salts $\texttt{word\_salt}, \texttt{inv\_salt} \in \mathbb{F}_p$.
+    \item \textbf{Private witness:} Shifted center coordinates $\texttt{centers\_shifted}[100][3]$ ($p_i + 10^8$), unit orientations $\texttt{orientations}[100][3] \in \{-1, 0, 1\}^3$, $\texttt{types}[100]$, $\texttt{is\_active}[100]$, $n \in \mathbb{N}_{32}$, primes $p_s, p_d \in \mathbb{F}_p$, division-free composite factor pairs $(\texttt{s\_gap\_a}[15], \texttt{s\_gap\_b}[15])$ and $(\texttt{d\_gap\_a}[160], \texttt{d\_gap\_b}[160])$, and blinding salts $\texttt{word\_salt}, \texttt{inv\_salt} \in \mathbb{F}_p$.
 \end{itemize}
 
 \subsection{Contiguity, Canonical Padding, and Deterministic Radii}
-The circuit enforces $3 \le n \le N_{\max}$, $\sum_{i=0}^{99} \texttt{is\_active}[i] = n$, and prefix contiguity:
+The circuit enforces $3 \le n \le 100$, $\sum_{i=0}^{99} a_i = n$, and prefix contiguity $a_{i+1}(1 - a_i) = 0$. For each slot $i$:
 \[
-\texttt{is\_active}[i+1] \implies \texttt{is\_active}[i] \qquad \forall i \in \{0, \dots, 98\}.
+t_i(t_i - 1)(t_i - 2)(t_i - 3)(t_i - 4) = 0, \qquad (1 - a_i)\,t_i = 0, \qquad R_i = a_i(2500 + 1000\,t_i).
 \]
-For every active torus, $\texttt{types}[i] < 5$ and $\texttt{radii}[i] = \texttt{ALLOWED\_RADII}[\texttt{types}[i]]$; for every inactive slot, $\texttt{types}[i] = 0$ and $\texttt{radii}[i] = 0$. This canonicalizes inactive slots inside the word commitment and prevents arbitrary radius forgery.
+This canonicalizes inactive slots inside \texttt{word\_commit} and derives radii deterministically without dynamic table lookups.
 
-\subsection{Coordinate Bounds, Hopf Linking, and Native Disjointness}
-For each active torus $i$, the circuit enforces $|x_i|, |y_i|, |z_i| \le M_c = 10^8$ so that for any pair $(i, j)$, $(x_j - x_i)^2 + (y_j - y_i)^2 + (z_j - z_i)^2 \le 1.2 \times 10^{17} < 2^{63} - 1$, strictly preventing signed 64-bit overflow. Unit axis-aligned orientations are enforced by $d_{c,i} \in \{-1, 0, 1\}$ and $d_{x,i}^2 + d_{y,i}^2 + d_{z,i}^2 = 1$.
+\subsection{Shifted Coordinates, Hopf Linking, and Field Disjointness}
+Every shifted coordinate $\tilde{p}_{i,c}$ is constrained to $28$ bits ($\tilde{p}_{i,c} \in [0, 2^{28}-1]$), and orientations satisfy $o_{i,c}(o_{i,c}-1)(o_{i,c}+1) = 0$ and $a_i(o_{i,x}^2 + o_{i,y}^2 + o_{i,z}^2 - 1) = 0$. Because coordinate differences are shift-invariant, for every consecutive pair $(j, j+1)$ the circuit enforces~\eqref{eq:hopf-dist}--\eqref{eq:hopf-orth2} masked by $a_j a_{j+1}$ and accumulates $d = \sum a_j a_{j+1} L_{j, j+1}$.
 
-For each consecutive active pair $(j, j+1)$, the circuit enforces all four equations~\eqref{eq:hopf-dist}--\eqref{eq:hopf-orth2} and accumulates $d = \sum L_{j, j+1}$. For every non-consecutive active pair $j > i + 1$ ($\binom{100}{2} - 99 = 4851$ pairs), the circuit directly checks $\texttt{assert}(D_{ij} \ge (R_i + R_j + 2r_0)^2)$ using Noir's native checked \texttt{u64} comparison. This eliminates the 4851-by-64 manual bit-decomposition array and dynamic witness indexing present in earlier versions, removing roughly $315{,}000$ redundant constraints.
+For every non-consecutive pair $j > i + 1$ ($4{,}851$ pairs), $D_{ij} = \|\tilde{p}_j - \tilde{p}_i\|^2 < 3 \cdot 2^{56} < 2^{58}$ and $B_{ij}^2 = (R_i + R_j + 2r_0)^2 < 2^{28}$. In BN254 ($p > 2^{253}$), a negative integer $D_{ij} - B_{ij}^2$ wraps above $p - 2^{28} > 2^{253}$. Thus enforcing
+\[
+\big(a_i a_j (D_{ij} - B_{ij}^2)\big).\texttt{assert\_max\_bit\_size::<60>()}
+\]
+is mathematically equivalent to $D_{ij} \ge B_{ij}^2$ over $\mathbb{Z}$ for active pairs and $0$ otherwise, eliminating over $315{,}000$ manual bit-decomposition constraints.
 
-\subsection{In-Circuit Deterministic Primality and Composite Gap Witnesses}
-To eliminate the static prime table cap ($7919$) without embedding a 148,933-entry lookup table, we verify $p_s$ and $p_d$ directly inside the circuit:
+\subsection{In-Circuit Deterministic Primality and Division-Free Gap Witnesses}
+To eliminate the static $7919$ prime-table cap cleanly:
 \begin{enumerate}[leftmargin=1.8em]
-    \item \textbf{Deterministic Miller--Rabin primality:} For any integer $q \le 2{,}000{,}000$, we execute the strong probable-prime test across bases $a \in \{2, 7, 61\}$ using 22-bit square-and-multiply modular exponentiation. Since $(2 \times 10^6)^2 = 4 \times 10^{12} < 2^{64}$, intermediate modular squaring never overflows \texttt{u64}. By Jaeschke's theorem~\cite{jaeschke1993}, bases $\{2, 7, 61\}$ are 100\% deterministic for all $q < 4{,}759{,}123{,}141$.
-    \item \textbf{Tightness via composite gap witnesses:} To prove no prime lies strictly between $p_s$ and $s$, the circuit checks $p_s \le s$, $s - p_s \le 16$, and for each $k \in \{0, \dots, 15\}$ with $c = p_s + k + 1 \le s$, checks that the witness divisor $f = \texttt{s\_gap\_factors}[k]$ satisfies $2 \le f < c$ and $c \bmod f = 0$. Symmetrically, to prove no prime lies in $[d, p_d)$, the circuit checks $d \le p_d \le 2 \times 10^6$, $p_d - d \le 160$, and checks a non-trivial divisor $2 \le f < c$, $c \bmod f = 0$ for every $c = d + k < p_d$ ($0 \le k < 160$).
+    \item \textbf{Exact small-prime test for $p_s \le 198$:} Constraining $(p_s - 2) \in [0, 2^8-1]$ and verifying division hints $p_s = q \cdot r_q + \mathrm{rem}_q$ ($0 \le \mathrm{rem}_q < q$, with $p_s = q \lor \mathrm{rem}_q \neq 0$) for the six primes $q \in \{2, 3, 5, 7, 11, 13\}$ is 100\% deterministic for all $p_s < 17^2 = 289$.
+    \item \textbf{Deterministic Miller--Rabin for $62 \le p_d \le 2 \times 10^6$:} The circuit constrains $p_d - 62$ and $2 \times 10^6 - p_d$ to $21$ bits, checks the exact factorization $p_d - 1 = d_{\mathrm{odd}} \cdot 2^r$ (with $d_{\mathrm{odd}}$ odd and $1 \le r \le 20$), and executes strong probable-prime tests for bases $a \in \{2, 7, 61\}$ using constrained 21-bit modular multiplication hints ($u \cdot v = q \cdot p_d + \mathrm{rem}$ with $0 \le \mathrm{rem} < p_d$). By Jaeschke's theorem~\cite{jaeschke1993}, bases $\{2, 7, 61\}$ are 100\% deterministic for all integers $< 4{,}759{,}123{,}141$.
+    \item \textbf{Division-free composite gap witnesses:} For every integer $c \in (p_s, s]$ (max gap $15$) and $c \in [d, p_d)$ (max gap $160$), the prover supplies factors $(a_k, b_k)$ constrained by $a_k, b_k \ge 2$ and $a_k \cdot b_k = c$, with zero modulo operators inside the circuit.
 \end{enumerate}
 
-\subsection{Cryptographic Commitments for Full Zero-Knowledge}
-Rather than exposing $N = p_s \cdot p_d$ in the clear, the circuit checks two Pedersen hash commitments~\cite{pedersen1991} over the embedded curve:
+\subsection{Pedersen Commitments for Full Zero-Knowledge}
+Rather than exposing $N = p_s \cdot p_d$ in the clear, the circuit checks two salted Pedersen hash commitments~\cite{pedersen1991}:
 \begin{align}
-\texttt{word\_commit} &= \mathrm{Pedersen}(n,\; \texttt{word\_salt},\; \texttt{types}[0], \dots, \texttt{types}[99]), \\
+\texttt{word\_commit} &= \mathrm{Pedersen}(n,\; \texttt{word\_salt},\; t_0, \dots, t_{99}), \\
 \texttt{inv\_commit}  &= \mathrm{Pedersen}(p_s,\; p_d,\; p_s \cdot p_d,\; \texttt{inv\_salt}).
 \end{align}
 
 \section{Security and Privacy Analysis}
 
 \begin{theorem}[Completeness, Knowledge Soundness, and Zero-Knowledge]
-Under the knowledge soundness and zero-knowledge properties of UltraPlonk/UltraHonk and the collision resistance and hiding of Pedersen commitments:
+Under the knowledge soundness and zero-knowledge properties of UltraHonk and the binding/hiding of Pedersen commitments:
 \begin{enumerate}[leftmargin=1.8em]
-    \item \textbf{Completeness:} For every PTA word $W$ of length $3 \le n \le 100$, Theorem~\ref{thm:universal-realizability} guarantees a PTA-valid embedding, and our exhaustive prime-gap bound ($\le 14$ for $s \le 198$ and $\le 132$ for $d \le 2 \times 10^6$) ensures valid gap witnesses within the circuit bounds $(16, 160)$. Hence an honest prover always succeeds.
-    \item \textbf{Computational Knowledge Soundness:} Any extracted satisfying witness obeys contiguous active flags, canonical types and radii, overflow-free coordinates, all four Hopf equalities~\eqref{eq:hopf-dist}--\eqref{eq:hopf-orth2}, non-consecutive disjointness~\eqref{eq:disjoint}, exact primality of $(p_s, p_d)$, compositeness of all intermediate integers, and consistency with $(\texttt{word\_commit}, \texttt{inv\_commit})$. By Theorem~\ref{thm:hopf-clearance}, the witness constitutes a physically valid non-intersecting Hopf-linked PTA realization of the committed word.
-    \item \textbf{Zero-Knowledge:} Because $p_s \cdot p_d$ is never revealed in plaintext and both public inputs are salted Pedersen commitments, the verifier learns no information about $n$, $d$, $p_s$, $p_d$, the PTA word $W$, or the 3D coordinates.
+    \item \textbf{Completeness:} For every PTA word $W$ of length $3 \le n \le 100$, Theorem~\ref{thm:universal-realizability} guarantees a valid embedding, and our exhaustive prime-gap certificate ($\le 14$ for $s \le 198$ and $\le 132$ for $d \le 2 \times 10^6$) guarantees gap witnesses within $(15, 160)$.
+    \item \textbf{Computational Knowledge Soundness:} Any extracted witness satisfies contiguous active flags, canonical radii, overflow-free coordinates, all four Hopf equalities~\eqref{eq:hopf-dist}--\eqref{eq:hopf-orth2}, non-consecutive disjointness~\eqref{eq:disjoint}, exact primality of $(p_s, p_d)$, compositeness of all intermediate integers, and commitment consistency. By Theorem~\ref{thm:hopf-clearance}, it represents a physically valid, non-intersecting Hopf-linked PTA realization of the committed word.
+    \item \textbf{Zero-Knowledge:} Because $p_s \cdot p_d$ is never revealed in plaintext and both public inputs are salted Pedersen commitments, the verifier learns no information about $n$, $d$, $p_s$, $p_d$, the word $W$, or any 3D coordinates.
 \end{enumerate}
 \end{theorem}
 
 \begin{remark}[On Computational Hardness]
-Theorem~\ref{thm:universal-realizability} reveals that finding \emph{some} valid embedding given only $(n, d)$ is not computationally hard (any word achieving diameter $d$ via bounded subset-sum admits a collinear embedding). Binding the circuit to \texttt{word\_commit} properly frames the protocol as a zero-knowledge proof of geometric realizability and invariant consistency for a \emph{specific committed PTA word}, rather than relying on an unsubstantiated geometric search hardness assumption.
+Theorem~\ref{thm:universal-realizability} shows that finding \emph{some} valid embedding given only $(n, d)$ is not computationally hard (any word achieving diameter $d$ admits a collinear embedding). Binding the proof to \texttt{word\_commit} properly frames the protocol as a zero-knowledge proof of geometric realizability and invariant consistency for a \emph{specific committed PTA word}.
 \end{remark}
 
-\section{Implementation and Computer-Assisted Verification}
+\section{Implementation and Measured UltraHonk Benchmarks}
 
-The hardened Noir circuit (\texttt{src/main.nr}) and unit test suite (\texttt{src/test\_pta.nr}) are published at \url{https://github.com/HesamAhadi/PTA-ZK}. Beyond unit tests, we performed two computer-assisted verification suites covering the full parameter domain up to $2 \times 10^6$:
-\begin{itemize}[leftmargin=1.8em]
-    \item \textbf{Exhaustive primality and prime-gap certificate:} Comparing our exact Miller--Rabin $\{2, 7, 61\}$ routine against a full sieve of Eratosthenes over all $2{,}000{,}000$ integers ($148{,}933$ primes) completed in $1.34\,\text{s}$ with \textbf{0 discrepancies}. The maximum prime gap for $x \le 211$ was verified to be $14 \le \texttt{MAX\_S\_GAP} = 16$, and across all $x \le 2{,}000{,}000$ was verified to be $132 \le \texttt{MAX\_D\_GAP} = 160$.
-    \item \textbf{Full-scale circuit and attack verification:} Table~\ref{tab:pta-eval} summarizes verified instances up to full capacity $N_{\max} = 100$ (breaking both the prior $n \le 10$ geometric barrier and the $7919$ prime-table cap) alongside adversarial forgery rejections.
-\end{itemize}
+We compiled \texttt{src/main.nr} using \textbf{\texttt{@noir-lang/noir\_wasm@1.0.0-beta.3}} and executed full-capacity witness generation, adversarial rejection tests, and real UltraHonk cryptographic proving and verification via \textbf{\texttt{@aztec/bb.js@0.82.2}} (single-threaded WASM on Node.js~v24.22.1, Windows~x64). In addition, an independent exhaustive sieve verified zero errors for Miller--Rabin $\{2, 7, 61\}$ across all $2{,}000{,}000$ integers ($148{,}933$ primes, max prime gap $132 \le 160$, and max gap $14 \le 15$ for $s \le 200$). All code and prover scripts are published at \url{https://github.com/HesamAhadi/PTA-ZK}. Table~\ref{tab:pta-bench} summarizes the exact measured results.
 
 \begin{table}[h]
 \centering
-\caption{Computer-assisted verification results for hardened \texttt{PTA-ZK} ($N_{\max}=100, r_0=500$).}
-\label{tab:pta-eval}
-\begin{tabular}{@{}lccc@{}}
+\caption{Measured Noir + Barretenberg UltraHonk benchmarks and security verification for hardened \texttt{PTA-ZK} ($N_{\max}=100, r_0=500$).}
+\label{tab:pta-bench}
+\begin{tabular}{@{}ll@{}}
 \toprule
-Instance / Adversarial Test & Invariants $(s, p_s, d, p_d)$ & Target Property & Outcome \\
+Metric / Verification Test & Measured Value / Outcome \\
 \midrule
-Exhaustive MR $\{2,7,61\}$ ($\le 2\times 10^6$) & $148{,}933$ primes, max gap $132$ & Primality \& completeness & 0 errors \\
-Valid embedding ($n = 3$) & $(4, 3, 11000, 11003)$ & Exceeds old $7919$ cap & Passed \\
-Valid embedding ($n = 15$) & $(28, 23, 105000, 105019)$ & Breaks old $n \le 10$ barrier & Passed \\
-Full-capacity embedding ($n = 100$) & $(198, 197, 746500, 746503)$ & Full $N_{\max}=100$ scale & Passed \\
-Non-contiguous \texttt{is\_active} attack & -- & Flag contiguity soundness & Rejected \\
-Unlinked tori placed along $d_0$ axis & -- & 4th orthogonality soundness & Rejected \\
-Composite $p_d = 9003$ forgery & -- & In-circuit MR soundness & Rejected \\
+Compiled ACIR JSON (\texttt{target/pta\_zk.json}) & $867.8\text{ KB}$ ($41\times$ smaller than prior $35.98\text{ MB}$) \\
+Gzipped / Uncompressed ACIR bytecode & $459.5\text{ KB}$ / $13.54\text{ MB}$ \\
+Witness generation ($n = 15$; $s=28, p_s=23, d=105000, p_d=105019$) & $1{,}518\text{ ms}$ (breaks $n \le 10$ \& $7919$ caps) \\
+Witness generation (full capacity $n = 100$; $d=746500, p_d=746503$) & $1{,}289\text{ ms}$ \\
+UltraHonk proving time (full capacity $n = 100$, 1-thread WASM) & $38{,}219\text{ ms}$ ($38.2\text{ s}$) \\
+UltraHonk proof size / Public inputs & $14{,}080\text{ bytes}$ / $2$ (\texttt{word\_commit}, \texttt{inv\_commit}) \\
+UltraHonk verification time & $8{,}574\text{ ms}$ (\texttt{verifyProof = true}) \\
+1-byte proof tamper test & \texttt{verifyProof = false} \\
+Attacks: non-contiguous flags / unlinked tori / composite $p_d=105021$ & All Rejected by compiled ACIR \\
+Exhaustive MR $\{2,7,61\}$ sieve ($\le 2 \times 10^6$) & $0$ errors ($148{,}933$ primes; max gap $132$) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Conclusion}
 
-We presented a mathematically sound, geometrically complete, and fully zero-knowledge zk-SNARK for Polynomial Tangle Algebra embeddings in Noir. By introducing the linking distance $L_{j,j+1} = R_{t_j} + R_{t_{j+1}} - 3 r_0$ with $R_{\min} > 4 r_0$ and restoring the missing orthogonality constraint, we proved exact Hopf linking with clearance $\ge r_0$ and arbitrary-length realizability up to $N_{\max} = 100$. Replacing manual bit-decomposition arrays and static prime tables with native checked comparisons, deterministic Miller--Rabin primality, and Pedersen commitments simultaneously removes over $315{,}000$ redundant constraints, eliminates prime-table truncation, and restores full zero-knowledge.
+We presented a mathematically sound, geometrically complete, and fully zero-knowledge zk-SNARK for Polynomial Tangle Algebra embeddings in Noir. Introducing the linking distance $L_{j,j+1} = R_{t_j} + R_{t_{j+1}} - 3 r_0$ with $R_{\min} > 4 r_0$ and restoring the missing orthogonality constraint guarantees exact Hopf linking with clearance $\ge r_0$ and universal realizability up to $N_{\max} = 100$. Formulating disjointness, division-free composite gap checks, deterministic Miller--Rabin primality, and Pedersen commitments in pure BN254 \texttt{Field} arithmetic compresses the ACIR artifact by $41\times$ to $867.8\,\text{KB}$ and enables real, verified UltraHonk proofs at full capacity $n = 100$.
 
 \begin{thebibliography}{9}
 \bibitem{plonk2019}
