@@ -1,29 +1,21 @@
+# PTA-ZK (Hardened Edition)
 
-# PTA-ZK
+Zero-Knowledge Proof of Valid Polynomial Tangle Algebra (PTA) 3D Embeddings in **Noir**.
 
-A **zk‑SNARK circuit in Noir** that proves knowledge of a valid Polynomial Tangle Algebra (PTA) embedding without revealing the number of tori, the word itself, or the spatial coordinates. The only public information is \(N = p_s \cdot p_d\) (the product of two primes derived from the graph invariants).
+## Security & Geometric Upgrades
+1. **Closed Critical Soundness Holes**:
+   - Enforced `n >= 3`, contiguous `is_active`, canonical inactive padding, and deterministic derivation of `radii` from constrained `types`.
+   - Added missing 4th orthogonality constraint `(p_{j+1} - p_j) . d_j == 0` to prevent unlinked-tori forgeries.
+2. **Fixed 3D Geometry & $n \le 10$ Impossibility**:
+   - Updated Hopf link distance to $L_{j,j+1} = R_j + R_{j+1} - 3 r_0$ with $R_{\min} = 2500 > 4 r_0 = 2000$, guaranteeing both non-intersecting Hopf links (clearance $\ge r_0$) and full satisfiability for arbitrary words up to $N_{\max} = 100$.
+3. **Removed ~315,000 Redundant Constraints**:
+   - Replaced manual 64-bit bit-decomposition arrays (`nonconsecutive_diff_bits`) with Noir's native checked `u64` comparisons.
+4. **Removed the `7919` Prime Table Cap & Fixed Privacy**:
+   - Replaced static 1000-prime lookup table with in-circuit deterministic Miller-Rabin (`{2, 7, 61}`, exact up to $4.75 \times 10^9$) + composite gap witnesses.
+   - Replaced easily-factored public `N = ps * pd` with Pedersen commitments (`word_commit`, `inv_commit`) for full zero-knowledge.
 
-## Quick start
-
-1. Install Noir ≥ 0.19 – [noir-lang.org](https://noir-lang.org)
-2. Clone and test:
-
-   git clone git@github.com:HesamAhadi/PTA-ZK.git
-   cd PTA-ZK
-   nargo test
-
-3. Compile the full circuit (up to 100 tori):
-
-   nargo compile
-
-
-## Estimated performance
-
-- **R1CS constraints:** ~350 000
-- **Proving time:** 1–2 minutes
-- **Proof size:** ~512 bytes
-- **Verification time:** < 10 ms
-
-## License
-
-MIT – see `LICENSE`.
+## Quick Start
+```powershell
+nargo test
+nargo compile
+```

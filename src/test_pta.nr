@@ -1,141 +1,153 @@
-use crate::primes;
+use crate::{
+    ALLOWED_RADII, R0, compute_inv_commitment, compute_word_commitment,
+    is_prime_deterministic, pta_circuit
+};
 
-global R0: u64 = 500;
-
-fn compute_max(a: u64, b: u64) -> u64 {
-    if a > b { a } else { b }
-}
-
-fn constrain_nonnegative_u64(value: u64, bits: [bool; 64]) {
-    let mut sum: u64 = 0;
-    let mut base: u64 = 1;
-    for i in 0..64 {
-        let b: u64 = if bits[i] { 1 } else { 0 };
-        sum = sum + b * base;
-        if i != 63 { base = base * 2; }
+fn smallest_divisor(x: u64) -> u64 {
+    let mut div: u64 = 0;
+    if (x % 2) == 0 {
+        div = 2;
+    } else {
+        let mut f: u64 = 3;
+        for _ in 0..2000 {
+            if (div == 0) & (f * f <= x) {
+                if (x % f) == 0 {
+                    div = f;
+                }
+                f += 2;
+            }
+        }
     }
-    assert(sum == value);
+    div
 }
 
-fn verify_circuit(
-    N: u64,
-    centers: [[i64; 3]; 5],
-    orientations: [[i8; 3]; 5],
-    types: [u32; 5],
-    radii: [u64; 5],
-    is_active: [bool; 5],
+fn build_valid_linear_witness(
     n: u32,
-    s: u64,
-    d: u64,
-    ps: u64,
-    pd: u64,
-    i_s: u32,
-    i_d: u32,
-    nonconsecutive_diff_bits: [[bool; 64]; 6]
+    word_types: [u32; 100],
+    word_salt: Field,
+    inv_salt: Field
+) -> (
+    Field, Field, [[i64; 3]; 100], [[i8; 3]; 100], [u32; 100], [bool; 100],
+    u64, u64, [u64; 16], [u64; 160]
 ) {
-    let mut count: u32 = 0;
-    for i in 0..5 { if is_active[i] { count += 1; } }
-    assert(count == n);
-    assert(s == 2 * (n as u64 - 1));
+    let mut centers: [[i64; 3]; 100] = [[0; 3]; 100];
+    let mut orientations: [[i8; 3]; 100] = [[0; 3]; 100];
+    let mut is_active: [bool; 100] = [false; 100];
+    let mut types: [u32; 100] = [0; 100];
 
-    for i in 0..5 {
-        if is_active[i] {
-            let dx = orientations[i][0] as i64;
-            let dy = orientations[i][1] as i64;
-            let dz = orientations[i][2] as i64;
-            assert((dx == -1) | (dx == 0) | (dx == 1));
-            assert((dy == -1) | (dy == 0) | (dy == 1));
-            assert((dz == -1) | (dz == 0) | (dz == 1));
-            assert((dx*dx + dy*dy + dz*dz) == 1);
+    let mut cur_x: i64 = 0;
+    let mut d: u64 = 0;
+
+    for i in 0..100 {
+        if i < n {
+            is_active[i] = true;
+            types[i] = word_types[i];
+            if (i % 2) == 0 {
+                orientations[i] = [0, 0, 1];
+            } else {
+                orientations[i] = [0, 1, 0];
+            }
+            if i > 0 {
+                let r_prev = ALLOWED_RADII[types[i - 1]];
+                let r_cur = ALLOWED_RADII[types[i]];
+                let step = r_prev + r_cur - 3 * R0;
+                cur_x += step as i64;
+                d += step;
+            }
+            centers[i] = [cur_x, 0, 0];
         }
     }
 
-    let mut d_comp: u64 = 0;
-    for j in 0..4 {
-        if is_active[j] & is_active[j+1] {
-            let dx = centers[j+1][0] - centers[j][0];
-            let dy = centers[j+1][1] - centers[j][1];
-            let dz = centers[j+1][2] - centers[j][2];
-            let dist_sq = (dx*dx + dy*dy + dz*dz) as u64;
-            let r_max = compute_max(radii[j], radii[j+1]);
-            assert(dist_sq == r_max * r_max);
-
-            let mut dot_axes: i64 = 0;
-            for c in 0..3 { dot_axes += (orientations[j][c] as i64) * (orientations[j+1][c] as i64); }
-            assert(dot_axes == 0);
-
-            let mut dot_trans: i64 = 0;
-            for c in 0..3 { dot_trans += (centers[j+1][c] - centers[j][c]) * (orientations[j+1][c] as i64); }
-            assert(dot_trans == 0);
-
-            d_comp += r_max;
+    let s: u64 = 2 * ((n as u64) - 1);
+    let mut ps: u64 = s;
+    for _ in 0..16 {
+        if !is_prime_deterministic(ps) {
+            ps -= 1;
         }
     }
-    assert(d == d_comp);
-
-    let pairs: [(u32, u32); 6] = [(0,2),(0,3),(0,4),(1,3),(1,4),(2,4)];
-    let mut p_idx: u32 = 0;
-    for k in 0..6 {
-        let (i,j) = pairs[k];
-        if is_active[i] & is_active[j] {
-            let dx = centers[j][0] - centers[i][0];
-            let dy = centers[j][1] - centers[i][1];
-            let dz = centers[j][2] - centers[i][2];
-            let dij_sq = (dx*dx + dy*dy + dz*dz) as u64;
-            let bound = radii[i] + radii[j] + 2 * R0;
-            let bound_sq = bound * bound;
-            let diff = dij_sq - bound_sq;
-            constrain_nonnegative_u64(diff, nonconsecutive_diff_bits[p_idx]);
-            p_idx += 1;
+    let mut s_gap_factors: [u64; 16] = [0; 16];
+    for k in 0..16 {
+        let cand = ps + (k as u64) + 1;
+        if cand <= s {
+            s_gap_factors[k] = smallest_divisor(cand);
         }
     }
 
-    assert(i_s < primes::PRIME_TABLE_SIZE);
-    assert(primes::PRIME_TABLE[i_s] == ps);
-    assert(i_d < primes::PRIME_TABLE_SIZE);
-    assert(primes::PRIME_TABLE[i_d] == pd);
-    assert(ps <= s);
-    if i_s + 1 < primes::PRIME_TABLE_SIZE { assert(primes::PRIME_TABLE[i_s + 1] > s); }
-    assert(pd >= d);
-    if i_d > 0 { assert(primes::PRIME_TABLE[i_d - 1] < d); }
-    assert(ps * pd == N);
+    let mut pd: u64 = d;
+    for _ in 0..160 {
+        if !is_prime_deterministic(pd) {
+            pd += 1;
+        }
+    }
+    let mut d_gap_factors: [u64; 160] = [0; 160];
+    for k in 0..160 {
+        let cand = d + (k as u64);
+        if cand < pd {
+            d_gap_factors[k] = smallest_divisor(cand);
+        }
+    }
+
+    let word_commit = compute_word_commitment(n, types, word_salt);
+    let inv_commit = compute_inv_commitment(ps, pd, inv_salt);
+
+    (word_commit, inv_commit, centers, orientations, types, is_active, ps, pd, s_gap_factors, d_gap_factors)
 }
 
 #[test]
-fn test_secure_embedding() {
-    let types = [0, 1, 0, 0, 0];
-    let centers = [
-        [0, 0, 0],
-        [2000, 0, 0],
-        [4000, 0, 0],
-        [0, 0, 0],
-        [0, 0, 0]
-    ];
-    let orientations = [
-        [0, 0, 1],
-        [0, 1, 0],
-        [0, 0, 1],
-        [0, 0, 0],
-        [0, 0, 0]
-    ];
-    let is_active = [true, true, true, false, false];
-    let radii = [1000, 2000, 1000, 0, 0];
-    let n = 3;
-    let s = 4;
-    let d = 4000;
-    let ps = 3;
-    let pd = 4001;
-    let N = ps * pd;
-    let i_s = 1;
-    let i_d = 550;
+fn test_valid_n3_above_old_7919_cap() {
+    let mut word = [0u32; 100];
+    word[0] = 0; // R = 2500
+    word[1] = 1; // R = 3500
+    word[2] = 0; // R = 2500  => d = 9000, pd = 9001 (> 7919!)
+    let (wc, ic, c, o, t, act, ps, pd, sf, df) = build_valid_linear_witness(3, word, 12345, 67890);
+    assert(ps == 3);
+    assert(pd == 9001);
+    pta_circuit(wc, ic, c, o, t, act, 3, ps, pd, sf, df, 12345, 67890);
+}
 
-    let diff: u64 = 7_000_000;
-    let mut bits_arr = [[false; 64]; 6];
-    let mut temp = diff;
-    for k in 0..64 {
-        bits_arr[0][k] = (temp % 2) != 0;
-        temp /= 2;
+#[test]
+fn test_valid_n15_breaks_old_n10_barrier() {
+    let mut word = [0u32; 100];
+    let pattern: [u32; 15] = [0, 1, 2, 3, 4, 4, 3, 2, 1, 0, 2, 4, 1, 3, 0];
+    for i in 0..15 {
+        word[i] = pattern[i];
     }
+    let (wc, ic, c, o, t, act, ps, pd, sf, df) = build_valid_linear_witness(15, word, 111, 222);
+    pta_circuit(wc, ic, c, o, t, act, 15, ps, pd, sf, df, 111, 222);
+}
 
-    verify_circuit(N, centers, orientations, types, radii, is_active, n, s, d, ps, pd, i_s, i_d, bits_arr);
+#[test(should_fail)]
+fn test_reject_noncontiguous_active_attack() {
+    let mut word = [0u32; 100];
+    let (wc, ic, c, o, t, mut act, ps, pd, sf, df) = build_valid_linear_witness(3, word, 11, 22);
+    act[1] = false;
+    act[3] = true;
+    pta_circuit(wc, ic, c, o, t, act, 3, ps, pd, sf, df, 11, 22);
+}
+
+#[test(should_fail)]
+fn test_reject_unlinked_tori_attack() {
+    let mut word = [0u32; 100];
+    word[0] = 0;
+    word[1] = 1;
+    word[2] = 0;
+    let (wc, ic, mut c, o, t, act, ps, pd, sf, df) = build_valid_linear_witness(3, word, 33, 44);
+    c[1] = [0, 0, 4500];
+    c[2] = [0, 0, 9000];
+    pta_circuit(wc, ic, c, o, t, act, 3, ps, pd, sf, df, 33, 44);
+}
+
+#[test(should_fail)]
+fn test_reject_composite_prime_forgery() {
+    let mut word = [0u32; 100];
+    word[0] = 0;
+    word[1] = 1;
+    word[2] = 0;
+    let (wc, _, c, o, t, act, ps, _, sf, mut df) = build_valid_linear_witness(3, word, 55, 66);
+    let fake_pd: u64 = 9003;
+    df[0] = 2;
+    df[1] = 1;
+    df[2] = 2;
+    let fake_ic = compute_inv_commitment(ps, fake_pd, 66);
+    pta_circuit(wc, fake_ic, c, o, t, act, 3, ps, fake_pd, sf, df, 55, 66);
 }
